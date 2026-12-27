@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Informations du collège</title>
+<style>
+@font-face { font-family: Marianne; font-weight: 400; font-display: swap;
+  src: url(https://cdn.jsdelivr.net/npm/@gouvfr/dsfr@1.12.1/dist/fonts/Marianne-Regular.woff2); }
+@font-face { font-family: Marianne; font-weight: 700; font-display: swap;
+  src: url(https://cdn.jsdelivr.net/npm/@gouvfr/dsfr@1.12.1/dist/fonts/Marianne-Bold.woff2); }
+:root { --bleu: #000091; --rouge: #e1000f; --info: #0063cb; --texte: #161616;
+  --gris: #f6f6f6; --bord: #dddddd; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: Marianne, Arial, sans-serif; color: var(--texte); background: #fff;
+  line-height: 1.55; min-height: 100vh; display: flex; flex-direction: column; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid #0a76f6; outline-offset: 2px; }
+.entete { display: flex; gap: .85rem; align-items: center; padding: 1.4rem 1.5rem 1.1rem;
+  border-bottom: 1px solid var(--bord); box-shadow: 0 4px 12px rgba(0,0,18,.1); position: relative; }
+.entete::before { content: ""; position: absolute; inset: 0 0 auto; height: 6px;
+  background: linear-gradient(90deg, var(--bleu) 33.33%, #fff 33.33% 66.66%, var(--rouge) 66.66%); }
+.logo { background: var(--bleu); color: #fff; font-weight: 700; padding: .65rem .7rem; }
+main { flex: 1; width: 100%; max-width: 70rem; margin: 0 auto; padding: 2rem 1rem; }
+h1 { font-size: 2rem; line-height: 1.2; margin-bottom: 1.5rem; }
+h1::after { content: ""; display: block; width: 4rem; height: 4px; margin-top: .6rem; background: var(--bleu); }
+h2 { color: var(--bleu); font-size: 1.2rem; margin: .5rem 0; }
+p { margin-bottom: .75rem; }
+.info { display: flex; border: 1px solid var(--info); margin-bottom: 1.5rem; }
+.info::before { content: "!"; flex: 0 0 2.6rem; text-align: center; padding-top: .8rem;
+  background: var(--info); color: #fff; font-weight: 700; font-size: 1.3rem; }
+.info p { margin: 0; padding: .9rem 1rem; }
+.carte { border: 1px solid var(--bord); border-bottom: 4px solid var(--bleu); padding: 1.25rem; margin-bottom: 1rem; }
+.btn { font: inherit; background: var(--bleu); color: #fff; border: 1px solid var(--bleu);
+  padding: .5rem 1rem; cursor: pointer; }
+.btn:hover { background: #1212ff; }
+.btn.secondaire { background: #fff; color: var(--bleu); }
+input, select, textarea { font: inherit; width: 100%; padding: .55rem .75rem; margin-bottom: 1rem;
+  background: #eee; border: 0; border-radius: .25rem .25rem 0 0; box-shadow: inset 0 -2px 0 #3a3a3a; }
+table { width: 100%; border-collapse: collapse; }
+th, td { border-bottom: 1px solid var(--bord); padding: .6rem; text-align: left; }
+th { background: var(--gris); }
+footer { border-top: 2px solid var(--bleu); padding: 1.5rem; text-align: center; font-weight: 700; }
+@media (max-width: 640px) { h1 { font-size: 1.6rem; } table { display: block; overflow-x: auto; } }
+/* Nouveaux éléments */
+th { width: 40%; vertical-align: top; }
+td { overflow-wrap: anywhere; }
+.ligne { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
+.ligne input { flex: 1 1 12rem; width: auto; margin: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+footer .btn { display: block; margin: 1rem auto 0; font-size: .8rem; padding: .25rem .75rem; }
+dialog { margin: auto; border: 1px solid var(--bleu); padding: 1.25rem; width: min(22rem, 92vw); }
+dialog::backdrop { background: rgba(0,0,18,.5); }
+.erreur { color: var(--rouge); }
+</style>
+</head>
+<body>
+<header class="entete"><span class="logo">RF</span><div><strong id="nom"></strong><br><span id="ville"></span></div></header>
+<main>
+  <h1>Informations du collège</h1>
+  <div class="info"><p id="message"></p></div>
+  <input id="recherche" type="search" placeholder="Rechercher une information" aria-label="Rechercher une information">
+  <div class="actions" id="barre" hidden></div>
+  <div id="contenu"></div>
+</main>
+<footer>Liberté · Égalité · Fraternité<button class="btn secondaire" id="admin">Administration</button></footer>
+
+<dialog id="boite">
+  <form id="formulaire">
+    <h2 id="titreBoite"></h2>
+    <label id="zoneMail">Adresse e-mail<input type="email" id="mail" autocomplete="username"></label>
+    <label>Mot de passe<input type="password" id="code1" required></label>
+    <label id="zone2">Confirmer le mot de passe<input type="password" id="code2"></label>
+    <p class="erreur" id="erreur" role="alert"></p>
+    <button class="btn">Valider</button>
+    <button class="btn secondaire" type="button" id="fermer">Annuler</button>
+  </form>
+</dialog>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, signInWithEmailAndPassword, updatePassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyC7GVDJoBYnsIesEATnW6H0PbDjB1CsYoY",
+  authDomain: "infosclg-9dba8.firebaseapp.com",
+  projectId: "infosclg-9dba8",
+  storageBucket: "infosclg-9dba8.firebasestorage.app",
+  messagingSenderId: "1074495476899",
+  appId: "1:1074495476899:web:e11f4a12eab765c84d1b16"
+});
+const db = getFirestore(app), auth = getAuth(app);
+const ficheInfos = doc(db, "college", "infos"), ficheAdmin = doc(db, "college", "admin");
+const $ = id => document.getElementById(id);
+const section = (titre, ...libelles) => ({ titre, lignes: libelles.map(l => [l, ""]) });
+const defaut = {
+  nom: "Collège …", ville: "Ville", message: "Bienvenue. Retrouvez ici les informations du collège.",
+  sections: [
+    section("Établissement", "Nom", "Adresse", "Code postal et ville", "Téléphone", "Mail", "RNE (UAI)", "SIRET", "Site internet", "ENT", "Académie"),
+    section("Direction", "Principal(e)", "Principal(e) adjoint(e)", "Secrétaire général(e) / gestionnaire", "Secrétariat de direction"),
+    section("Vie scolaire", "CPE", "Téléphone vie scolaire", "Mail vie scolaire", "Assistants d’éducation"),
+    section("Santé et social", "Infirmier(ère)", "Assistant(e) social(e)", "Psychologue de l’Éducation nationale", "Médecin scolaire"),
+    section("Effectifs", "Nombre d’élèves", "Divisions 6e", "Divisions 5e", "Divisions 4e", "Divisions 3e", "Enseignants", "Agents", "ULIS / SEGPA"),
+    section("Horaires", "Ouverture du collège", "Matin", "Après-midi", "Récréations", "Demi-pension", "Accueil du public"),
+    section("Sécurité", "Référent sécurité", "Date du PPMS", "Dernier exercice incendie", "Commission de sécurité", "Point de rassemblement"),
+    section("Contacts utiles", "DSDEN", "Rectorat", "Conseil départemental", "Mairie", "Police / gendarmerie", "Transports scolaires"),
+    section("Informatique et maintenance", "Référent numérique", "Assistance informatique", "Chauffage", "Ascenseur", "Alarme (société)")
+  ]
+};
+
+/* Les données sont enregistrées en texte : Firestore refuse les tableaux imbriqués */
+const Stockage = {
+  async lire() {
+    const f = await getDoc(ficheInfos);
+    return f.exists() ? JSON.parse(f.data().json) : null;
+  },
+  ecrire: d => setDoc(ficheInfos, { json: JSON.stringify(d) })
+};
+
+let donnees, brouillon = null, mode = "";
+
+const el = (tag, texte, classe) => {
+  const e = document.createElement(tag);
+  if (texte) e.textContent = texte;
+  if (classe) e.className = classe;
+  return e;
+};
+const bouton = (texte, action, classe = "btn") => {
+  const b = el("button", texte, classe);
+  b.type = "button"; b.onclick = action;
+  return b;
+};
+const champ = (objet, cle, aide) => {
+  const i = el("input");
+  i.value = objet[cle]; i.placeholder = aide; i.setAttribute("aria-label", aide);
+  i.oninput = () => objet[cle] = i.value;
+  return i;
+};
+function valeur(v) {
+  const td = el("td");
+  let lien = "";
+  if (/^\S+@\S+\.\S+$/.test(v)) lien = "mailto:" + v;
+  else if (/^https?:\/\//.test(v)) lien = v;
+  else if (/^\+?[\d .]{10,}$/.test(v)) lien = "tel:" + v.replace(/[ .]/g, "");
+  if (lien) { const a = el("a", v); a.href = lien; td.append(a); }
+  else td.textContent = v || "Non renseigné";
+  return td;
+}
+
+function afficher() {
+  const d = brouillon || donnees;
+  $("nom").textContent = d.nom; $("ville").textContent = d.ville; $("message").textContent = d.message;
+  $("barre").hidden = !brouillon;
+  $("recherche").hidden = !!brouillon;
+  $("admin").hidden = !!brouillon;
+  const zone = $("contenu"); zone.replaceChildren();
+  if (brouillon) return editer(zone);
+  const q = $("recherche").value.trim().toLowerCase();
+  d.sections.forEach(s => {
+    const lignes = s.lignes.filter(l => (s.titre + " " + l.join(" ")).toLowerCase().includes(q));
+    if (!lignes.length) return;
+    const carte = el("article", "", "carte"), table = el("table");
+    lignes.forEach(([libelle, v]) => {
+      const tr = el("tr"); tr.append(el("th", libelle), valeur(v)); table.append(tr);
+    });
+    carte.append(el("h2", s.titre), table); zone.append(carte);
+  });
+  if (!zone.children.length) zone.append(el("p", "Aucune information trouvée. Essayez un autre mot."));
+}
+
+function editer(zone) {
+  const tete = el("article", "", "carte");
+  tete.append(el("h2", "En-tête"), champ(brouillon, "nom", "Nom du collège"),
+    champ(brouillon, "ville", "Ville"), champ(brouillon, "message", "Message d’information"));
+  zone.append(tete);
+  brouillon.sections.forEach((s, n) => {
+    const carte = el("article", "", "carte");
+    carte.append(champ(s, "titre", "Titre de la rubrique"));
+    s.lignes.forEach((l, i) => {
+      const ligne = el("div", "", "ligne");
+      ligne.append(champ(l, 0, "Intitulé"), champ(l, 1, "Information"),
+        bouton("Supprimer", () => { s.lignes.splice(i, 1); afficher(); }, "btn secondaire"));
+      carte.append(ligne);
+    });
+    const actions = el("div", "", "actions");
+    actions.append(bouton("Ajouter une ligne", () => { s.lignes.push(["", ""]); afficher(); }),
+      bouton("Supprimer la rubrique", () => { brouillon.sections.splice(n, 1); afficher(); }, "btn secondaire"));
+    carte.append(actions); zone.append(carte);
+  });
+  zone.append(bouton("Ajouter une rubrique", () => { brouillon.sections.push(section("", "")); afficher(); }));
+}
+
+const quitter = () => { brouillon = null; signOut(auth); afficher(); };
+async function enregistrer() {
+  try {
+    await Stockage.ecrire(brouillon);
+    donnees = structuredClone(brouillon);
+    quitter();
+  } catch { alert("Enregistrement refusé. Vérifiez la connexion et les règles Firestore."); }
+}
+$("barre").append(bouton("Enregistrer", enregistrer), bouton("Annuler", quitter, "btn secondaire"),
+  bouton("Changer le mot de passe", () => ouvrir("changer"), "btn secondaire"));
+
+function ouvrir(m) {
+  mode = m;
+  $("formulaire").reset(); $("erreur").textContent = "";
+  $("titreBoite").textContent = { entrer: "Accès administration", premier: "Choisissez un nouveau mot de passe", changer: "Changer le mot de passe" }[m];
+  $("zoneMail").hidden = m !== "entrer";
+  $("zone2").hidden = m === "entrer";
+  if (!$("boite").open) $("boite").showModal();
+}
+$("admin").onclick = () => ouvrir("entrer");
+$("fermer").onclick = () => { $("boite").close(); if (!brouillon) signOut(auth); };
+$("boite").oncancel = () => { if (!brouillon) signOut(auth); };
+$("formulaire").onsubmit = async e => {
+  e.preventDefault();
+  const code = $("code1").value;
+  const erreur = t => $("erreur").textContent = t;
+  try {
+    if (mode === "entrer") {
+      await signInWithEmailAndPassword(auth, $("mail").value.trim(), code);
+      if (!(await getDoc(ficheAdmin)).exists()) return ouvrir("premier");
+    } else {
+      if (code.length < 8) return erreur("8 caractères minimum.");
+      if (code !== $("code2").value) return erreur("Les deux mots de passe sont différents.");
+      await updatePassword(auth.currentUser, code);
+      await setDoc(ficheAdmin, { motDePasseChange: true });
+    }
+    $("boite").close();
+    if (!brouillon) {
+      donnees = await Stockage.lire() || donnees;
+      brouillon = structuredClone(donnees); afficher();
+    }
+  } catch (x) {
+    erreur(x.code === "auth/invalid-credential" ? "E-mail ou mot de passe incorrect."
+      : x.code === "auth/requires-recent-login" ? "Cliquez sur Annuler, reconnectez-vous, puis recommencez."
+      : "Échec : " + (x.code || x.message));
+  }
+};
+
+$("recherche").oninput = afficher;
+Stockage.lire()
+  .then(d => { donnees = d || structuredClone(defaut); afficher(); })
+  .catch(() => {
+    $("message").textContent = "Impossible de lire les informations. Vérifiez la connexion internet et les règles Firestore.";
+    $("admin").hidden = true;
+  });
+</script>
+</body>
+</html>
